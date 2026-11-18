@@ -87,8 +87,12 @@ PamAuthenticators::Authenticator PamAuthenticators::loadAuthenticatorType()
     const auto group = KSharedConfig::openStateConfig(u"kscreenlockerrc"_s)->group(u"Greeter"_s);
     const auto key = group.readEntry("Authenticator", "Regular");
     bool valid = false;
-    const int value = enumInfo.keyToValue(key.toUtf8().constData(), &valid);
-    return valid ? static_cast<Authenticator>(value) : Authenticator::Regular;
+    const auto authenticator = static_cast<Authenticator>(enumInfo.keyToValue(key.toUtf8().constData(), &valid));
+    // The last used authenticator may have been disabled since, or the entry may be bogus.
+    if (!valid || !PAMAuthenticatorModel::instance()->isEnabled(authenticator)) {
+        return Authenticator::Regular;
+    }
+    return authenticator;
 }
 
 void PamAuthenticators::saveAuthenticatorType(Authenticator authenticator)
