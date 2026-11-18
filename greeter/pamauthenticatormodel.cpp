@@ -121,6 +121,11 @@ void PAMAuthenticatorModel::markDefunct(PamAuthenticators::Authenticator authent
     return descriptor && descriptor->isFunctional();
 }
 
+[[nodiscard]] bool PAMAuthenticatorModel::isEnabled(PamAuthenticators::Authenticator authenticator) const
+{
+    return m_hash.contains(authenticator);
+}
+
 PAMAuthenticatorModel *PAMAuthenticatorModel::instance()
 {
     static PAMAuthenticatorModel model(makeDescriptors(), nullptr);
