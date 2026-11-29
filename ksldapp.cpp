@@ -36,7 +36,6 @@ SONIC_LOGGING_AUTO_INSTALL()
 // Qt
 #include <QAction>
 #include <QDBusConnection>
-#include <QDBusInterface>
 #include <QFile>
 #include <QKeyEvent>
 #include <QProcess>
@@ -186,15 +185,9 @@ void KSldApp::initialize()
         m_greeterEnv.insert(QStringLiteral("KSCREENLOCKER_IPC_SOCKET"), GreeterIpcServer::socketName());
     }
 
-    // Global keys - only register if kglobalaccel service is available
+    // Global keys. Without systemd, kglobalacceld starts after us; KGlobalAccel registers the
+    // shortcut once the service appears, so it must be set even when the service isn't up yet.
     if (KAuthorized::authorizeAction(QStringLiteral("lock_screen"))) {
-        // Check if kglobalaccel service is available
-        QDBusInterface kglobalaccelInterface(QStringLiteral("org.kde.kglobalaccel"),
-                                             QStringLiteral("/kglobalaccel"),
-                                             QStringLiteral("org.kde.KGlobalAccel"),
-                                             QDBusConnection::sessionBus());
-        bool kglobalaccelAvailable = kglobalaccelInterface.isValid();
-
         QAction *a = new QAction(this);
         a->setObjectName(QStringLiteral("Lock Session"));
         // The following properties are set manually because we do not depend
@@ -202,10 +195,7 @@ void KSldApp::initialize()
         a->setProperty("componentDisplayName", i18nc("Name of a category in System Settings' Shortcuts KCM; match it exactly", "Session Management"));
         a->setProperty("componentName", QStringLiteral("ksmserver"));
         a->setText(i18n("Lock Session"));
-
-        if (kglobalaccelAvailable) {
-            KGlobalAccel::self()->setGlobalShortcut(a, KScreenSaverSettings::defaultShortcuts());
-        }
+        KGlobalAccel::self()->setGlobalShortcut(a, KScreenSaverSettings::defaultShortcuts());
 
         connect(a, &QAction::triggered, this, [this]() {
             sonicDebug() << "Locking session due to global shortcut";

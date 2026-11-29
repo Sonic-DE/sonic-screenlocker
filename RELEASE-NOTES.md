@@ -2,6 +2,10 @@
 
 Sonic Screenlocker keeps your SonicDE session safe when you step away, locking the screen and showing the unlock screen where you sign back in.
 
+## Unreleased
+
+- Meta+L locks the screen again on systems without systemd, such as Artix and Gentoo with OpenRC.
+
 ## 6.8.2 (2026-11-10)
 
 - The screen locker now talks to its unlock screen through SonicDE's new fast, robust communication framework.
