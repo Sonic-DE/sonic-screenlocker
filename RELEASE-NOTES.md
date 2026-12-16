@@ -5,6 +5,7 @@ Sonic Screenlocker keeps your SonicDE session safe when you step away, locking t
 ## Unreleased
 
 - Meta+L locks the screen again on systems without systemd, such as Artix and Gentoo with OpenRC.
+- Waking the computer from sleep no longer briefly shows your unlocked desktop: the system now waits until the lock screen is actually drawn before going to sleep.
 - If the password checker behind the unlock screen stops unexpectedly, for example around sleep, the unlock screen starts a new one, so your password is accepted again instead of being silently ignored.
 
 ## 6.8.2 (2026-11-10)

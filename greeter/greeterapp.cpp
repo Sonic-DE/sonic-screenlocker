@@ -142,8 +142,14 @@ UnlockApp::UnlockApp(int &argc, char **argv)
     // Initialize custom IPC client for communication with KSldApp
     m_ipcClient = new GreeterIpcClient(this);
     m_ipcClient->connectToHost();
-    connect(m_ipcClient, &GreeterIpcClient::connected, this, []() {
+    connect(m_ipcClient, &GreeterIpcClient::connected, this, [this]() {
         sonicDebug() << "Connected to KSldApp via custom IPC";
+        // Views that drew before the connection was up couldn't register yet.
+        for (auto *view : std::as_const(m_views)) {
+            if (view->property("ksldFrameSwapped").toBool()) {
+                registerViewWithKsld(view);
+            }
+        }
     });
     connect(m_ipcClient, &GreeterIpcClient::disconnected, this, []() {
         sonicDebug() << "Disconnected from KSldApp via custom IPC";
@@ -339,9 +345,6 @@ void UnlockApp::handleScreen(QScreen *screen)
     if (view) {
         m_views << view;
 
-        // Register view with KSldApp via D-Bus
-        registerViewWithKsld(view);
-
         // Connect to view destruction to detect when views become invalid
         connect(view, &QObject::destroyed, this, [this, screenName = screen->name()](QObject *obj) {
             // Unregister from KSldApp via D-Bus
@@ -494,8 +497,14 @@ PlasmaQuick::QuickViewSharedEngine *UnlockApp::createViewForScreen(QScreen *scre
     view->show();
     view->raise();
 
+    // Register with ksld only after the first frame: ksld treats the screen as locked, and lets
+    // the system sleep, once a registered view is shown, so it must already cover the desktop.
     auto onFrameSwapped = [this, view] {
         markViewsAsVisible(view);
+        view->setProperty("ksldFrameSwapped", true);
+        if (m_ipcClient && m_ipcClient->isConnected()) {
+            registerViewWithKsld(view);
+        }
     };
     connect(view, &QQuickWindow::frameSwapped, view, onFrameSwapped, static_cast<Qt::ConnectionType>(Qt::QueuedConnection | Qt::SingleShotConnection));
 
