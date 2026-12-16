@@ -5,6 +5,7 @@ SPDX-License-Identifier: GPL-2.0-or-later
 */
 
 #include <QFileInfo>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -19,6 +20,7 @@ public:
     PamTest();
 private Q_SLOTS:
     void testLogin();
+    void testWorkerExitIsRecoverable();
 };
 
 PamTest::PamTest()
@@ -69,6 +71,31 @@ void PamTest::testLogin()
     QVERIFY(succeededSpy.wait());
 
     QCOMPARE(busyChangedSpy.count(), 8);
+}
+
+void PamTest::testWorkerExitIsRecoverable()
+{
+    PamAuthenticator auth(QStringLiteral("test_service"), QStringLiteral("test_user"));
+    QSignalSpy readySpy(&auth, &PamAuthenticator::readyChanged);
+    QSignalSpy promptForSecretSpy(&auth, &PamAuthenticator::promptForSecret);
+    QSignalSpy succeededSpy(&auth, &PamAuthenticator::succeeded);
+    QSignalSpy failedSpy(&auth, &PamAuthenticator::failed);
+
+    QVERIFY(auth.isReady() || readySpy.wait());
+    auth.tryUnlock();
+    QVERIFY(promptForSecretSpy.wait());
+
+    auto worker = auth.findChild<QProcess *>();
+    QVERIFY(worker);
+    worker->kill();
+    QVERIFY(failedSpy.wait());
+    QVERIFY(auth.isAvailable());
+
+    // A new attempt must start a new worker, so the password can still be checked.
+    auth.tryUnlock();
+    QVERIFY(promptForSecretSpy.wait());
+    auth.respond("my_password");
+    QVERIFY(succeededSpy.wait());
 }
 
 QTEST_MAIN(PamTest)

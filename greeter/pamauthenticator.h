@@ -123,6 +123,7 @@ private:
     void startDeferredAuthentication();
     void scheduleDelayTimer();
     void setUnavailable();
+    void handleWorkerLost();
     void handleFailedAuthentication();
 
     // NOTE Don't forget to reset in cancel as necessary

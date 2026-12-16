@@ -148,7 +148,7 @@ void PamAuthenticator::startDeferredAuthentication()
         m_authenticationRequested = false;
         if (watcher->error().isValid()) {
             sonicWarning() << "PAM worker failed to authenticate:" << watcher->error().message();
-            setUnavailable();
+            handleWorkerLost();
             Q_EMIT failed();
             return;
         }
@@ -378,6 +378,24 @@ void PamAuthenticator::setUnavailable()
     Q_EMIT availableChanged();
 }
 
+void PamAuthenticator::handleWorkerLost()
+{
+    // A worker that never completed its handshake can't run here; one that did is replaced on the next attempt.
+    if (!m_initialized) {
+        setUnavailable();
+        return;
+    }
+    sonicWarning() << "PAM worker for" << m_service << "went away; starting a new one on the next attempt";
+    const bool wasAuthenticating = m_authenticationRequested || m_inAuthenticate;
+    m_authenticationRequested = false;
+    ++m_requestId;
+    clearPromptState();
+    quitWorkerProcess();
+    if (wasAuthenticating) {
+        Q_EMIT failed();
+    }
+}
+
 void PamAuthenticator::quitWorkerProcess()
 {
     ++m_generation;
@@ -425,12 +443,14 @@ void PamAuthenticator::startWorker()
     m_workerProcess->setProcessChannelMode(QProcess::ForwardedChannels);
     m_workerProcess->setProgram(KLibexec::path(u"kscreenlocker_worker"_s));
     m_workerProcess->setArguments({m_service, m_user});
-    connect(m_workerProcess, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
-        setUnavailable();
-    });
-    connect(m_workerProcess, &QProcess::finished, this, [this] {
-        setUnavailable();
-    });
+    // Queued: handleWorkerLost() deletes the process, which must not happen inside its own signal.
+    const auto workerLost = [this, generation] {
+        if (generation == m_generation) {
+            handleWorkerLost();
+        }
+    };
+    connect(m_workerProcess, &QProcess::errorOccurred, this, workerLost, Qt::QueuedConnection);
+    connect(m_workerProcess, &QProcess::finished, this, workerLost, Qt::QueuedConnection);
     m_workerProcess->start();
     m_workerProcess->write(m_server->address().toUtf8());
     m_workerProcess->closeWriteChannel();

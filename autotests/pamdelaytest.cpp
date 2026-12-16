@@ -355,13 +355,14 @@ void PamDelayTest::workerFailureClearsReady()
     auto worker = authenticator.findChild<QProcess *>();
     QVERIFY(worker);
     worker->kill();
-    QTRY_VERIFY_WITH_TIMEOUT(authenticator.isUnavailable(), 2000);
-    QVERIFY(!authenticator.isReady());
+    QTRY_VERIFY_WITH_TIMEOUT(!authenticator.isReady(), 2000);
+    QVERIFY(!authenticator.isUnavailable());
     QCOMPARE(readySpy.count(), 2);
     QCOMPARE(succeededSpy.count(), 0);
-    const auto requestId = authenticator.currentRequestId();
+    // The next attempt replaces the worker that had completed its handshake.
     authenticator.tryUnlock();
-    QCOMPARE(authenticator.currentRequestId(), requestId);
+    QTRY_VERIFY_WITH_TIMEOUT(authenticator.isReady(), 2000);
+    QCOMPARE(succeededSpy.count(), 0);
 }
 
 void PamDelayTest::overlappingDelaysKeepLongestDeadline()
