@@ -24,15 +24,20 @@ class PowerInhibitor : public QObject
 public:
     PowerInhibitor(const QString &applicationName, const QString &reason);
     void release();
+    // Adds the inhibition again to a power management daemon that has (re)started.
+    void reacquire();
 
 private:
     ~PowerInhibitor() override;
 
-    void inhibit(const QString &applicationName, const QString &reason);
+    void inhibit();
     void uninhibit();
 
+    QString m_applicationName;
+    QString m_reason;
     std::optional<std::expected<uint, QDBusError>> m_cookie;
     bool m_released = false;
+    uint m_generation = 0;
 };
 
 class InhibitRequest
@@ -120,12 +125,14 @@ private Q_SLOTS:
     void slotUnlocked();
     void slotLockFailed();
     void serviceUnregistered(const QString &name);
+    void powerManagementRegistered();
 
 private:
     void sendLockReplies();
 
     KSldApp *m_daemon;
     QDBusServiceWatcher *m_serviceWatcher;
+    QDBusServiceWatcher *m_powerManagementWatcher;
     QList<InhibitRequest> m_requests;
     uint m_next_cookie;
     QList<QDBusMessage> m_lockRequests;

@@ -30,8 +30,10 @@ namespace ScreenLocker
 const uint ChangeScreenSettings = 4;
 
 PowerInhibitor::PowerInhibitor(const QString &applicationName, const QString &reason)
+    : m_applicationName(applicationName)
+    , m_reason(reason)
 {
-    inhibit(applicationName, reason);
+    inhibit();
 }
 
 PowerInhibitor::~PowerInhibitor()
@@ -46,17 +48,30 @@ void PowerInhibitor::release()
     }
 }
 
-void PowerInhibitor::inhibit(const QString &applicationName, const QString &reason)
+void PowerInhibitor::reacquire()
+{
+    if (m_released) {
+        return;
+    }
+    // The new daemon doesn't know the old cookie, so there is nothing to release.
+    m_cookie.reset();
+    inhibit();
+}
+
+void PowerInhibitor::inhibit()
 {
     OrgKdeSolidPowerManagementPolicyAgentInterface policyAgent(QStringLiteral("org.kde.Solid.PowerManagement.PolicyAgent"),
                                                                QStringLiteral("/org/kde/Solid/PowerManagement/PolicyAgent"),
                                                                QDBusConnection::sessionBus());
-    QDBusPendingReply<uint> reply = policyAgent.AddInhibition(ChangeScreenSettings, applicationName, reason);
+    QDBusPendingReply<uint> reply = policyAgent.AddInhibition(ChangeScreenSettings, m_applicationName, m_reason);
 
     auto watcher = new QDBusPendingCallWatcher(reply, this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher]() {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, watcher, generation = ++m_generation]() {
         QDBusPendingReply<uint> reply = *watcher;
         watcher->deleteLater();
+        if (generation != m_generation) {
+            return;
+        }
 
         if (!reply.isValid()) {
             sonicWarning() << "org.kde.Solid.PowerManagement.PolicyAgent.AddInhibition failed:" << reply.error();
@@ -87,6 +102,10 @@ Interface::Interface(KSldApp *parent)
     : QObject(parent)
     , m_daemon(parent)
     , m_serviceWatcher(new QDBusServiceWatcher(this))
+    , m_powerManagementWatcher(new QDBusServiceWatcher(QStringLiteral("org.kde.Solid.PowerManagement.PolicyAgent"),
+                                                       QDBusConnection::sessionBus(),
+                                                       QDBusServiceWatcher::WatchForRegistration,
+                                                       this))
     , m_next_cookie(0)
 {
     (void)new ScreenSaverAdaptor(this);
@@ -103,6 +122,9 @@ Interface::Interface(KSldApp *parent)
     m_serviceWatcher->setConnection(QDBusConnection::sessionBus());
     m_serviceWatcher->setWatchMode(QDBusServiceWatcher::WatchForUnregistration);
     connect(m_serviceWatcher, &QDBusServiceWatcher::serviceUnregistered, this, &Interface::serviceUnregistered);
+
+    // A restarted power management daemon has lost the inhibitions passed to it.
+    connect(m_powerManagementWatcher, &QDBusServiceWatcher::serviceRegistered, this, &Interface::powerManagementRegistered);
 
     // I make it a really random number to avoid
     // some assumptions in clients, but just increase
@@ -188,6 +210,13 @@ void Interface::serviceUnregistered(const QString &name)
         if (r.dbusid == name) {
             UnInhibit(r.cookie);
         }
+    }
+}
+
+void Interface::powerManagementRegistered()
+{
+    for (const InhibitRequest &request : std::as_const(m_requests)) {
+        request.powerInhibitor->reacquire();
     }
 }
 
