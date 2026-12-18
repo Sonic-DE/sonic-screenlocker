@@ -137,5 +137,12 @@ PAMAuthenticatorModel::PAMAuthenticatorModel(const Range &range, QObject *parent
         return hash;
     }())
 {
-    QRangeModel::setAutoConnectPolicy(QRangeModel::AutoConnectPolicy::Full);
+    // Only functional changes; auto-connecting would warn about every constant property.
+    const int functionalRole = roleNames().key("functional");
+    for (size_t row = 0; row < range.size(); ++row) {
+        connect(range[row].get(), &PAMAuthenticatorDescriptor::functionalChanged, this, [this, row, functionalRole] {
+            const QModelIndex changed = index(int(row), 0);
+            Q_EMIT dataChanged(changed, changed, {functionalRole});
+        });
+    }
 }
