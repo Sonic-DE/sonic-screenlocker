@@ -2,13 +2,14 @@
 
 Sonic Screenlocker keeps your SonicDE session safe when you step away, locking the screen and showing the unlock screen where you sign back in.
 
-## Unreleased
+## 6.8.4 (2026-12-29)
 
 - Presentation Mode and other apps that keep the screen on go on working if the power management service restarts, for example after sleep, instead of the screen turning off and locking anyway.
 - The touchpad on/off keys work on the lock screen again.
 - Meta+L locks the screen again on systems without systemd, such as Artix and Gentoo with OpenRC.
 - Waking the computer from sleep no longer briefly shows your unlocked desktop: the system now waits until the lock screen is actually drawn before going to sleep.
 - If the password checker behind the unlock screen stops unexpectedly, for example around sleep, the unlock screen starts a new one, so your password is accepted again instead of being silently ignored.
+- Unlocking the screen now works out of the box on FreeBSD and GhostBSD.
 - Behind the scenes: the unlock screen no longer fills the log with warnings when it starts.
 
 ## 6.8.2 (2026-11-10)
